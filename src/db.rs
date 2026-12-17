@@ -103,3 +103,25 @@ pub fn lrange(list: &List, args: &[Value]) -> Result<Value> {
         .collect();
     Ok(Value::Array(values))
 }
+
+pub fn lpush(list: &List, args:&[Value]) -> Result<Value> {
+    let key = unpack_bulk_str(args[0].clone())?;
+    let mut new_elements = Vec::new();
+    for arg in &args[1..] {
+        new_elements.push(unpack_bulk_str(arg.clone())?);
+    }
+    new_elements.reverse();
+
+    let mut list = list.lock().unwrap();
+    match list.get_mut(&key){
+        Some(elements) => {
+            elements.splice(0..0, new_elements);
+            Ok(Value::Integer(elements.len() as i64))
+        }
+        None => {
+            let len = new_elements.len() as i64;
+            list.insert(key, new_elements);
+            Ok(Value::Integer(len))
+        }
+    }
+}

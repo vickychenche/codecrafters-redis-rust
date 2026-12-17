@@ -55,6 +55,7 @@ async fn handle_conn(stream: TcpStream, db: Db, list: List) {
                 "get"  => db::get(&db, &args).unwrap(),
                 "rpush" => db::rpush(&list, &args).unwrap(),
                 "lrange" => db::lrange(&list, &args).unwrap(),
+                "lpush" => db::lpush(&list, &args).unwrap(),
                 c => panic!("Cannot handle command {}", c),
             }
         } else {
