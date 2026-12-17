@@ -11,6 +11,7 @@ pub struct Entry{
     pub expires_at: Option<Instant>,
 }
 pub type Db = Arc<Mutex<HashMap<String, Entry>>>;
+pub type List = Arc<Mutex<HashMap<String, Vec<String>>>>;
 
 pub fn set(db: &Db, args: &[Value]) -> Result<Value> {
     let key = unpack_bulk_str(args[0].clone())?;
@@ -53,5 +54,22 @@ pub fn get(db: &Db, args: &[Value]) -> Result<Value> {
     match db.get(&key) {
         Some(entry) => Ok(Value::BulkString(entry.value.clone())),
         None => Ok(Value::Null),
+    }
+}
+
+pub fn rpush(list: &List, args: &[Value]) -> Result<Value> {
+    let key = unpack_bulk_str(args[0].clone())?;
+    let element = unpack_bulk_str(args[1].clone())?;
+
+    let mut list = list.lock().unwrap();
+    match list.get_mut(&key){
+        Some(elements) => {
+            elements.push(element);
+            Ok(Value::Integer(elements.len() as i64))
+        }
+        None => {
+            list.insert(key, vec![element]);
+            Ok(Value::Integer(1))
+        }
     }
 }

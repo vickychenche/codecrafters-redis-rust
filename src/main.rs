@@ -7,23 +7,25 @@ use std::collections::HashMap;
 mod resp;
 mod db;
 
-use db::{Db, Entry};
+use db::{Db, Entry, List};
 
 #[tokio::main]
 async fn main() {
     let listener = TcpListener::bind("127.0.0.1:6379").await.unwrap();
     let db = Arc::new(Mutex::new(HashMap::<String,Entry>::new()));
+    let list = Arc::new(Mutex::new(HashMap::<String, Vec<String>>::new()));
     
     loop {
         let stream = listener.accept().await;
         let db = Arc::clone(&db);
+        let list = Arc::clone(&list);
 
         match stream {
             Ok((stream, _)) => {
                 println!("accepted new connection");
 
                 tokio::spawn(async move {
-                    handle_conn(stream, db).await
+                    handle_conn(stream, db, list).await
                 });
             }
             Err(e) => {
@@ -33,9 +35,8 @@ async fn main() {
     }
 }
 
-// *2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n
 
-async fn handle_conn(stream: TcpStream, db: Db) {
+async fn handle_conn(stream: TcpStream, db: Db, list: List) {
     let mut handler = resp::RespHandler::new(stream);
 
     println!("Starting read loop");
@@ -52,6 +53,7 @@ async fn handle_conn(stream: TcpStream, db: Db) {
                 "echo" => args.first().unwrap().clone(),
                 "set"  => db::set(&db, &args).unwrap(),
                 "get"  => db::get(&db, &args).unwrap(),
+                "rpush" => db::rpush(&list, &args).unwrap(),
                 c => panic!("Cannot handle command {}", c),
             }
         } else {
