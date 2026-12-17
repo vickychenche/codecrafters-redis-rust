@@ -3,15 +3,20 @@ use tokio::net::{TcpListener, TcpStream};
 use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 mod resp;
 
-type Db = Arc<Mutex<HashMap<String, String>>>;
+struct Entry{
+    value: String,
+    expires_at: Option<Instant>,
+}
+type Db = Arc<Mutex<HashMap<String, Entry>>>;
 
 #[tokio::main]
 async fn main() {
     let listener = TcpListener::bind("127.0.0.1:6379").await.unwrap();
-    let db = Arc::new(Mutex::new(HashMap::<String,String>::new()));
+    let db = Arc::new(Mutex::new(HashMap::<String,Entry>::new()));
     
     loop {
         let stream = listener.accept().await;
@@ -83,23 +88,45 @@ fn unpack_bulk_str(value: Value) -> Result<String> {
 }
 
 fn set(db: &Db, args: &[Value]) -> Result<Value> {
-    if args.len() != 2 {
-        return Ok(Value::Error(
-            "ERR wrong number of arguments for 'set' command".to_string(),
-        ));
-    }
     let key = unpack_bulk_str(args[0].clone())?;
     let value = unpack_bulk_str(args[1].clone())?;
-    db.lock().unwrap().insert(key,value);
+
+    let expires_at = if args.len() == 4 {
+        let unit = unpack_bulk_str(args[2].clone())?.to_lowercase();
+        let n: u64 = unpack_bulk_str(args[3].clone())?.parse().unwrap()
+        let duration =  match unit.as_str() {
+            "ex" => Duration::from_secs(n),
+            "px" => Duration::from_millis(n),
+            _ => return Ok(Value::Error("ERR syntax error".to_string())),
+        }
+        Some(Instant::now() + Duration)
+    } else {
+        None
+    };
+
+    db.lock().unwrap().insert(key,Entry {value, expires_at});
     Ok(Value::SimpleString("OK".to_string()))
 }
 
 fn get(db: &Db, args: &[Value]) -> Result<Value> {
+    if args.len() != 1 {
+        return Ok(Value::Error(
+            "ERR wrong number of arguments for 'get' command".to_string(),
+        ));
+    }
     let key = unpack_bulk_str(args[0].clone())?;
-    let db = db.lock().unwrap();
+    let mut db = db.lock().unwrap();
 
+    if let Some(entry) = db.get(&key) {
+        if let Some(deadline) = entry.expires_at {
+            if Instant::now() >= deadline {
+                db.remove(&key);
+                return Ok(Value::BulkString("-1".to_string()));
+            }
+        }
+    }
     match db.get(&key) {
-        Some(value) => Ok(Value::BulkString(value.clone())),
+        Some(entry) => Ok(Value::BulkString(entry.value.clone())),
         None => Ok(Value::BulkString("-1".to_string())),
     }
 }
