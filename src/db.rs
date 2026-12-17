@@ -1,0 +1,57 @@
+use crate::resp::Value;
+use anyhow::Result;
+use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use crate::unpack_bulk_str;
+
+pub struct Entry{
+    pub value: String,
+    pub expires_at: Option<Instant>,
+}
+pub type Db = Arc<Mutex<HashMap<String, Entry>>>;
+
+pub fn set(db: &Db, args: &[Value]) -> Result<Value> {
+    let key = unpack_bulk_str(args[0].clone())?;
+    let value = unpack_bulk_str(args[1].clone())?;
+
+    let expires_at = if args.len() == 4 {
+        let unit = unpack_bulk_str(args[2].clone())?.to_lowercase();
+        let n: u64 = unpack_bulk_str(args[3].clone())?.parse().unwrap();
+        let duration =  match unit.as_str() {
+            "ex" => Duration::from_secs(n),
+            "px" => Duration::from_millis(n),
+            _ => return Ok(Value::Error("ERR syntax error".to_string())),
+        };
+        Some(Instant::now() + duration)
+    } else {
+        None
+    };
+
+    db.lock().unwrap().insert(key,Entry {value, expires_at});
+    Ok(Value::SimpleString("OK".to_string()))
+}
+
+pub fn get(db: &Db, args: &[Value]) -> Result<Value> {
+    if args.len() != 1 {
+        return Ok(Value::Error(
+            "ERR wrong number of arguments for 'get' command".to_string(),
+        ));
+    }
+    let key = unpack_bulk_str(args[0].clone())?;
+    let mut db = db.lock().unwrap();
+
+    if let Some(entry) = db.get(&key) {
+        if let Some(deadline) = entry.expires_at {
+            if Instant::now() >= deadline {
+                db.remove(&key);
+                return Ok(Value::Null);
+            };
+        }
+    }
+    match db.get(&key) {
+        Some(entry) => Ok(Value::BulkString(entry.value.clone())),
+        None => Ok(Value::Null),
+    }
+}

@@ -3,15 +3,11 @@ use tokio::net::{TcpListener, TcpStream};
 use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
 
 mod resp;
+mod db;
 
-struct Entry{
-    value: String,
-    expires_at: Option<Instant>,
-}
-type Db = Arc<Mutex<HashMap<String, Entry>>>;
+use db::{Db, Entry};
 
 #[tokio::main]
 async fn main() {
@@ -54,8 +50,8 @@ async fn handle_conn(stream: TcpStream, db: Db) {
             match command.to_lowercase().as_str() {
                 "ping" => Value::SimpleString("PONG".to_string()),
                 "echo" => args.first().unwrap().clone(),
-                "set"  => set(&db, &args).unwrap(),
-                "get"  => get(&db, &args).unwrap(),
+                "set"  => db::set(&db, &args).unwrap(),
+                "get"  => db::get(&db, &args).unwrap(),
                 c => panic!("Cannot handle command {}", c),
             }
         } else {
@@ -80,53 +76,9 @@ fn extract_command(value: Value) -> Result<(String, Vec<Value>)> {
     }
 }
 
-fn unpack_bulk_str(value: Value) -> Result<String> {
+pub(crate) fn unpack_bulk_str(value: Value) -> Result<String> {
     match value {
         Value::BulkString(s) => Ok(s),
         _ => Err(anyhow::anyhow!("Expected command to be a bulk string"))
-    }
-}
-
-fn set(db: &Db, args: &[Value]) -> Result<Value> {
-    let key = unpack_bulk_str(args[0].clone())?;
-    let value = unpack_bulk_str(args[1].clone())?;
-
-    let expires_at = if args.len() == 4 {
-        let unit = unpack_bulk_str(args[2].clone())?.to_lowercase();
-        let n: u64 = unpack_bulk_str(args[3].clone())?.parse().unwrap();
-        let duration =  match unit.as_str() {
-            "ex" => Duration::from_secs(n),
-            "px" => Duration::from_millis(n),
-            _ => return Ok(Value::Error("ERR syntax error".to_string())),
-        };
-        Some(Instant::now() + duration)
-    } else {
-        None
-    };
-
-    db.lock().unwrap().insert(key,Entry {value, expires_at});
-    Ok(Value::SimpleString("OK".to_string()))
-}
-
-fn get(db: &Db, args: &[Value]) -> Result<Value> {
-    if args.len() != 1 {
-        return Ok(Value::Error(
-            "ERR wrong number of arguments for 'get' command".to_string(),
-        ));
-    }
-    let key = unpack_bulk_str(args[0].clone())?;
-    let mut db = db.lock().unwrap();
-
-    if let Some(entry) = db.get(&key) {
-        if let Some(deadline) = entry.expires_at {
-            if Instant::now() >= deadline {
-                db.remove(&key);
-                return Ok(Value::Null);
-            };
-        }
-    }
-    match db.get(&key) {
-        Some(entry) => Ok(Value::BulkString(entry.value.clone())),
-        None => Ok(Value::Null),
     }
 }
