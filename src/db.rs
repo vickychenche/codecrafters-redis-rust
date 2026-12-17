@@ -77,3 +77,27 @@ pub fn rpush(list: &List, args: &[Value]) -> Result<Value> {
         }
     }
 }
+
+pub fn lrange(list: &List, args: &[Value]) -> Result<Value> {
+    let key = unpack_bulk_str(args[0].clone())?;
+    let mut start: i64 = unpack_bulk_str(args[1].clone())?.parse().unwrap();
+    let mut end: i64 = unpack_bulk_str(args[2].clone())?.parse().unwrap();
+
+    let list = list.lock().unwrap();
+    let Some(elements) = list.get(&key) else {
+        return Ok(Value::Array(vec![]));
+    };
+
+    let len = elements.len() as i64;
+    if start < 0 { start = 0}
+    if end >= len { end = len - 1}
+    if start >= len || start > end {
+        return Ok(Value::Array(vec![]));
+    }
+
+    let values: Vec<Value> = elements[start as usize..=end as usize]
+        .iter()
+        .map(|s| Value::BulkString(s.clone()))
+        .collect();
+    Ok(Value::Array(values))
+}

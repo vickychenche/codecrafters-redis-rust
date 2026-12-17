@@ -17,10 +17,16 @@ impl Value {
         match self {
             Value::SimpleString(s) => format!("+{}\r\n", s),
             Value::BulkString(s) => format!("${}\r\n{}\r\n", s.chars().count(), s),
+            Value::Array(s) => {
+                let mut out = format!("*{}\r\n", s.len());
+                for item in s {
+                    out.push_str(&item.serialize());
+                }
+                out
+            }
             Value::Error(s) => format!("-{}\r\n", s),
             Value::Integer(s) => format!(":{}\r\n", s),
             Value::Null => "$-1\r\n".to_string(),
-            _ => panic!("Unsupported value for serialize"),
         }
     }
 }
