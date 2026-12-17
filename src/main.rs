@@ -121,7 +121,7 @@ fn get(db: &Db, args: &[Value]) -> Result<Value> {
         if let Some(deadline) = entry.expires_at {
             if Instant::now() >= deadline {
                 db.remove(&key);
-                return Ok(Value::BulkString("-1".to_string()));
+                return Ok(Value::Null);
             };
         }
     }
