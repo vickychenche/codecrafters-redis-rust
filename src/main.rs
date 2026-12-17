@@ -127,6 +127,6 @@ fn get(db: &Db, args: &[Value]) -> Result<Value> {
     }
     match db.get(&key) {
         Some(entry) => Ok(Value::BulkString(entry.value.clone())),
-        None => Ok(Value::BulkString("-1".to_string())),
+        None => Ok(Value::Null),
     }
 }
