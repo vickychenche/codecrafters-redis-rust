@@ -89,7 +89,8 @@ pub fn lrange(list: &List, args: &[Value]) -> Result<Value> {
     };
 
     let len = elements.len() as i64;
-    if start < 0 { start = 0}
+    if start < 0 { start = len + start}
+    if end < 0 { end = len + end}
     if end >= len { end = len - 1}
     if start >= len || start > end {
         return Ok(Value::Array(vec![]));
