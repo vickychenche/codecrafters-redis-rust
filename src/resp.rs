@@ -17,7 +17,7 @@ impl Value {
             Value::SimpleString(s) => format!("+{}\r\n", s),
             Value::BulkString(s) => format!("${}\r\n{}\r\n", s.chars().count(), s),
             Value::Error(s) => format!("-{}\r\n", s),
-            Value:Null => "$-1\r\n".to_string(),
+            Value::Null => "$-1\r\n".to_string(),
             _ => panic!("Unsupported value for serialize"),
         }
     }
