@@ -7,6 +7,7 @@ pub enum Value {
     SimpleString(String),
     BulkString(String),
     Array(Vec<Value>),
+    Error(String),
 }
 
 impl Value {
@@ -14,6 +15,7 @@ impl Value {
         match self {
             Value::SimpleString(s) => format!("+{}\r\n", s),
             Value::BulkString(s) => format!("${}\r\n{}\r\n", s.chars().count(), s),
+            Value::Error(s) => format!("-{}\r\n", s),
             _ => panic!("Unsupported value for serialize"),
         }
     }
