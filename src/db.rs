@@ -59,17 +59,21 @@ pub fn get(db: &Db, args: &[Value]) -> Result<Value> {
 
 pub fn rpush(list: &List, args: &[Value]) -> Result<Value> {
     let key = unpack_bulk_str(args[0].clone())?;
-    let element = unpack_bulk_str(args[1].clone())?;
+    let mut new_elements = Vec::new();
+    for arg in &args[1..] {
+        new_elements.push(unpack_bulk_str(arg.clone())?);
+    }
 
     let mut list = list.lock().unwrap();
     match list.get_mut(&key){
         Some(elements) => {
-            elements.push(element);
+            elements.extend(new_elements);
             Ok(Value::Integer(elements.len() as i64))
         }
         None => {
-            list.insert(key, vec![element]);
-            Ok(Value::Integer(1))
+            let len = new_elements.len() as i64;
+            list.insert(key, new_elements);
+            Ok(Value::Integer(len))
         }
     }
 }
