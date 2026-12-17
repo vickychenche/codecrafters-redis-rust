@@ -93,13 +93,13 @@ fn set(db: &Db, args: &[Value]) -> Result<Value> {
 
     let expires_at = if args.len() == 4 {
         let unit = unpack_bulk_str(args[2].clone())?.to_lowercase();
-        let n: u64 = unpack_bulk_str(args[3].clone())?.parse().unwrap()
+        let n: u64 = unpack_bulk_str(args[3].clone())?.parse().unwrap();
         let duration =  match unit.as_str() {
             "ex" => Duration::from_secs(n),
             "px" => Duration::from_millis(n),
             _ => return Ok(Value::Error("ERR syntax error".to_string())),
-        }
-        Some(Instant::now() + Duration)
+        };
+        Some(Instant::now() + duration)
     } else {
         None
     };
