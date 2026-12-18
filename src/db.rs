@@ -125,3 +125,17 @@ pub fn lpush(list: &List, args:&[Value]) -> Result<Value> {
         }
     }
 }
+
+pub fn llen(list: &List, args:&[Value]) -> Result<Value> {
+    let key = unpack_bulk_str(args[0].clone())?;
+    let list = list.lock().unwrap();
+
+    match list.get(&key) {
+        Some(elements) => {
+            Ok(Value::Integer(elements.len() as i64))
+        }
+        None => {
+            Ok(Value::Integer(0))
+        }
+    }
+}
