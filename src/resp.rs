@@ -9,6 +9,7 @@ pub enum Value {
     Array(Vec<Value>),
     Error(String),
     Integer(i64),
+    NullArray,
     Null,
 }
 
@@ -26,6 +27,7 @@ impl Value {
             }
             Value::Error(s) => format!("-{}\r\n", s),
             Value::Integer(s) => format!(":{}\r\n", s),
+            Value::NullArray => "*-1\r\n".to_string(),
             Value::Null => "$-1\r\n".to_string(),
         }
     }

@@ -1,7 +1,7 @@
 use crate::resp::Value;
 use anyhow::Result;
 use std::sync::{Arc, Mutex};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use crate::unpack_bulk_str;
@@ -12,6 +12,7 @@ pub struct Entry{
 }
 pub type Db = Arc<Mutex<HashMap<String, Entry>>>;
 pub type List = Arc<Mutex<HashMap<String, Vec<String>>>>;
+pub type Waiters = Arc<Mutex<HashMap<String, VecDeque<std::sync::mpsc::Sender<String>>>>>;
 
 pub fn set(db: &Db, args: &[Value]) -> Result<Value> {
     let key = unpack_bulk_str(args[0].clone())?;
@@ -57,25 +58,34 @@ pub fn get(db: &Db, args: &[Value]) -> Result<Value> {
     }
 }
 
-pub fn rpush(list: &List, args: &[Value]) -> Result<Value> {
+pub fn rpush(list: &List, waiters: &Waiters, args: &[Value]) -> Result<Value> {
     let key = unpack_bulk_str(args[0].clone())?;
     let mut new_elements = Vec::new();
     for arg in &args[1..] {
         new_elements.push(unpack_bulk_str(arg.clone())?);
     }
 
-    let mut list = list.lock().unwrap();
-    match list.get_mut(&key){
-        Some(elements) => {
-            elements.extend(new_elements);
-            Ok(Value::Integer(elements.len() as i64))
+    let len = {
+        let mut list = list.lock().unwrap();
+        match list.get_mut(&key) {
+            Some(elements) => {
+                elements.extend(new_elements);
+                elements.len() as i64
+            }
+            None => {
+                let len = new_elements.len() as i64;
+                list.insert(key.clone(), new_elements);
+                len
+            }
         }
-        None => {
-            let len = new_elements.len() as i64;
-            list.insert(key, new_elements);
-            Ok(Value::Integer(len))
-        }
+    };
+
+    if let Some(tx) = waiters.lock().unwrap().get_mut(&key).and_then(|q| q.pop_front()) {
+        let value = list.lock().unwrap().get_mut(&key).unwrap().remove(0);
+        let _ = tx.send(value);
     }
+
+    Ok(Value::Integer(len))
 }
 
 pub fn lrange(list: &List, args: &[Value]) -> Result<Value> {
@@ -171,4 +181,36 @@ pub fn lpop(list: &List, args:&[Value]) -> Result<Value> {
         }
     }
     
+}
+
+pub async fn blpop(list: &List, waiters: &Waiters, args:&[Value]) -> Result<Value> {
+    let key = unpack_bulk_str(args[0].clone())?;
+    let mut list = list.lock().unwrap();
+
+    match list.get_mut(&key) {
+        Some(elements) => {
+            Ok(Value::Array(vec![
+                Value::BulkString(key),
+                Value::BulkString(elements.remove(0)),
+            ]))
+        }
+        None => {
+            let (tx, rx) = std::sync::mpsc::channel();
+
+            waiters
+                .lock()
+                .unwrap()
+                .entry(key.clone())
+                .or_default()
+                .push_back(tx);
+            
+            drop(list); //release the list lock beforre waiting
+
+            let value = rx.recv().unwrap();
+            Ok(Value::Array(vec![
+                Value::BulkString(key),
+                Value::BulkString(value),
+            ]))
+        }
+    }
 }
