@@ -139,3 +139,18 @@ pub fn llen(list: &List, args:&[Value]) -> Result<Value> {
         }
     }
 }
+
+pub fn lpop(list: &List, args:&[Value]) -> Result<Value> {
+    let key = unpack_bulk_str(args[0].clone())?;
+    let mut list = list.lock().unwrap();
+    
+    let Some(elements) = list.get_mut(&key) else {
+        return(Ok(Value::Null));
+    };
+    if elements.is_empty() {
+        return(Ok(Value::Null));
+    }
+
+    let value = elements.remove(0);
+    Ok(Value::BulkString(value.clone()))
+}
