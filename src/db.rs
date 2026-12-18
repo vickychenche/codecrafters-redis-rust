@@ -195,7 +195,7 @@ pub fn lpop(list: &List, args:&[Value]) -> Result<Value> {
 
 pub async fn blpop(list: &List, waiters: &Waiters, args:&[Value]) -> Result<Value> {
     let key = unpack_bulk_str(args[0].clone())?;
-
+    let timeout: f64 = unpack_bulk_str(args[1].clone())?.parse().unwrap();
     let rx = {
         let mut list = list.lock().unwrap();
         if let Some(elements) = list.get_mut(&key) {
@@ -212,14 +212,20 @@ pub async fn blpop(list: &List, waiters: &Waiters, args:&[Value]) -> Result<Valu
         rx
     };
 
-    let value = tokio::task::spawn_blocking(move || rx.recv())
-                .await
-                .unwrap()
-                .unwrap();
-
-    Ok(Value::Array(vec![
-        Value::BulkString(key),
-        Value::BulkString(value),
-    ]))
-
+    let result = tokio::task::spawn_blocking(move || {
+        if timeout == 0.0 {
+            rx.recv().ok()
+        } else {
+            rx.recv_timeout(Duration::from_secs_f64(timeout)).ok()
+        }
+    })
+    .await
+    .unwrap();
+    match result {
+        Some(value) => Ok(Value::Array(vec![
+            Value::BulkString(key),
+            Value::BulkString(value),
+        ])),
+        None => Ok(Value::NullArray),
+    }
 }
