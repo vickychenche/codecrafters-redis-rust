@@ -57,7 +57,7 @@ async fn handle_conn(stream: TcpStream, db: Db, list: List, waiters: Waiters) {
                 "get"  => db::get(&db, &args).unwrap(),
                 "rpush" => db::rpush(&list, &waiters, &args).unwrap(),
                 "lrange" => db::lrange(&list, &args).unwrap(),
-                "lpush" => db::lpush(&list, &args).unwrap(),
+                "lpush" => db::lpush(&list, &waiters, &args).unwrap(),
                 "llen" => db::llen(&list, &args).unwrap(),
                 "lpop" => db::lpop(&list, &args).unwrap(),
                 "blpop" => db::blpop(&list, &waiters, &args).await.unwrap(),
