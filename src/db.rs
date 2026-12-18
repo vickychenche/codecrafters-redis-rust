@@ -127,11 +127,11 @@ pub fn lpush(list: &List, waiters: &Waiters, args:&[Value]) -> Result<Value> {
         match list.get_mut(&key){
             Some(elements) => {
                 elements.splice(0..0, new_elements);
-                elements.len() as i64)
+                elements.len() as i64
             }
             None => {
                 let len = new_elements.len() as i64;
-                list.insert(key, new_elements);
+                list.insert(key.clone(), new_elements);
                 len
             }
         }
