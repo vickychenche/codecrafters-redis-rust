@@ -143,14 +143,25 @@ pub fn llen(list: &List, args:&[Value]) -> Result<Value> {
 pub fn lpop(list: &List, args:&[Value]) -> Result<Value> {
     let key = unpack_bulk_str(args[0].clone())?;
     let mut list = list.lock().unwrap();
-    
-    let Some(elements) = list.get_mut(&key) else {
-        return(Ok(Value::Null));
-    };
-    if elements.is_empty() {
-        return(Ok(Value::Null));
-    }
 
-    let value = elements.remove(0);
-    Ok(Value::BulkString(value.clone()))
+    let count = if args.len() >= 2 {
+        unpack_bulk_str(args[1].clone())?.parse::<usize>().unwrap()
+    } else {
+        1
+    };
+
+    match list.get_mut(&key) {
+        Some(elements) => {
+            let take = count.min(elements.len());
+            let popped: Vec<Value> = elements.drain(0..take)
+                .into_iter()
+                .map(Value::BulkString)
+                .collect();
+            Ok(Value::Array(popped))
+        }
+        None => {
+            Ok(Value::Null)
+        }
+    }
+    
 }
