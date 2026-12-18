@@ -152,12 +152,19 @@ pub fn lpop(list: &List, args:&[Value]) -> Result<Value> {
 
     match list.get_mut(&key) {
         Some(elements) => {
+            if elements.is_empty() {
+                return Ok(Value::Null);
+            }
             let take = count.min(elements.len());
-            let popped: Vec<Value> = elements.drain(0..take)
+            let mut popped: Vec<Value> = elements.drain(0..take)
                 .into_iter()
                 .map(Value::BulkString)
                 .collect();
-            Ok(Value::Array(popped))
+            if args.len() >= 2 {
+                Ok(Value::Array(popped))
+            } else{
+                Ok(popped.remove(0))
+            }
         }
         None => {
             Ok(Value::Null)
