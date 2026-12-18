@@ -205,8 +205,11 @@ pub async fn blpop(list: &List, waiters: &Waiters, args:&[Value]) -> Result<Valu
                 .push_back(tx);
             
             drop(list); //release the list lock beforre waiting
-
-            let value = rx.recv().unwrap();
+            let value = tokio::task::spawn_blocking(move || rx.recv())
+                .await
+                .unwrap()
+                .unwrap();
+                
             Ok(Value::Array(vec![
                 Value::BulkString(key),
                 Value::BulkString(value),
