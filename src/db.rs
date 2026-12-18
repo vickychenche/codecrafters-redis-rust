@@ -185,35 +185,31 @@ pub fn lpop(list: &List, args:&[Value]) -> Result<Value> {
 
 pub async fn blpop(list: &List, waiters: &Waiters, args:&[Value]) -> Result<Value> {
     let key = unpack_bulk_str(args[0].clone())?;
-    let mut list = list.lock().unwrap();
 
-    match list.get_mut(&key) {
-        Some(elements) => {
-            Ok(Value::Array(vec![
-                Value::BulkString(key),
-                Value::BulkString(elements.remove(0)),
-            ]))
+    let rx = {
+        let mut list = list.lock().unwrap();
+        if let Some(elements) = list.get_mut(&key) {
+            if !elements.is_empty() {
+                return Ok(Value::Array(vec![
+                    Value::BulkString(key),
+                    Value::BulkString(elements.remove(0)),
+                ]));
+            }
         }
-        None => {
-            let (tx, rx) = std::sync::mpsc::channel();
 
-            waiters
-                .lock()
-                .unwrap()
-                .entry(key.clone())
-                .or_default()
-                .push_back(tx);
-            
-            drop(list); //release the list lock beforre waiting
-            let value = tokio::task::spawn_blocking(move || rx.recv())
+        let (tx, rx) = std::sync::mpsc::channel();
+        waiters.lock().unwrap().entry(key.clone()).or_default().push_back(tx);
+        rx
+    };
+
+    let value = tokio::task::spawn_blocking(move || rx.recv())
                 .await
                 .unwrap()
                 .unwrap();
-                
-            Ok(Value::Array(vec![
-                Value::BulkString(key),
-                Value::BulkString(value),
-            ]))
-        }
-    }
+
+    Ok(Value::Array(vec![
+        Value::BulkString(key),
+        Value::BulkString(value),
+    ]))
+
 }
